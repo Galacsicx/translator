@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Автопереводчик в буфер</title>
+<title>tr</title>
 <style>
   body { font-family: sans-serif; background: #2b2d31; color: #fff; padding: 15px; margin: 0; }
   textarea { width: 100%; height: 80px; background: #383a40; color: #fff; border: none; border-radius: 5px; padding: 10px; font-size: 16px; box-sizing: border-box; resize: none; outline: none; }
@@ -22,7 +22,6 @@
   const output = document.getElementById('output');
   const status = document.getElementById('status');
 
-  // Функция копирования в буфер (работает даже с локального файла)
   function copyText(text) {
     const temp = document.createElement('textarea');
     temp.value = text;
@@ -39,6 +38,18 @@
     }
   });
 
+  // Глобальная функция для приема ответа от сервера (обход блокировки Chrome)
+  window.handleTranslation = function(data) {
+    if (data && data.responseData && data.responseData.translatedText) {
+      const translated = data.responseData.translatedText;
+      output.innerText = translated;
+      copyText(translated);
+      status.innerText = 'Скопировано в буфер! Нажмите Ctrl+V в Discord';
+    } else {
+      status.innerText = 'Ошибка ответа от сервера.';
+    }
+  };
+
   input.addEventListener('input', () => {
     clearTimeout(timer);
     const text = input.value.trim();
@@ -49,24 +60,21 @@
     }
     status.innerText = 'Перевожу...';
     
-    timer = setTimeout(async () => {
-      try {
-        // Используем надежный открытый API MyMemory (поддерживает локальные файлы)
-        const url = `https://translated.net{encodeURIComponent(text)}&langpair=ru|uk`;
-        const res = await fetch(url);
-        const data = await res.json();
-        
-        if (data.responseData && data.responseData.translatedText) {
-          const translated = data.responseData.translatedText;
-          output.innerText = translated;
-          copyText(translated);
-          status.innerText = 'Скопировано в буфер! Нажмите Ctrl+V в Discord';
-        } else {
-          throw new Error('Пустой ответ');
-        }
-      } catch (e) {
-        status.innerText = 'Ошибка сети или лимит запросов. Попробуйте снова.';
-      }
+    timer = setTimeout(() => {
+      // Удаляем старый запрос, если он был
+      const oldScript = document.getElementById('jsonp-script');
+      if (oldScript) oldScript.remove();
+
+      // Создаем новый запрос через тег script (работает без интернета/сервера)
+      const script = document.createElement('script');
+      script.id = 'jsonp-script';
+      script.src = `https://translated.net{encodeURIComponent(text)}&langpair=ru|uk&callback=handleTranslation`;
+      
+      script.onerror = function() {
+        status.innerText = 'Нет соединения с сервером перевода.';
+      };
+      
+      document.body.appendChild(script);
     }, 500);
   });
 </script>
