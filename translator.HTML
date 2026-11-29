@@ -1,0 +1,75 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Автопереводчик в буфер</title>
+<style>
+  body { font-family: sans-serif; background: #2b2d31; color: #fff; padding: 15px; margin: 0; }
+  textarea { width: 100%; height: 80px; background: #383a40; color: #fff; border: none; border-radius: 5px; padding: 10px; font-size: 16px; box-sizing: border-box; resize: none; outline: none; }
+  .result { margin-top: 10px; padding: 10px; background: #1e1f22; border-radius: 5px; min-height: 40px; color: #43b581; font-size: 16px; cursor: pointer; }
+  .status { font-size: 12px; color: #949ba4; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+<textarea id="input" placeholder="Пишите на русском..."></textarea>
+<div class="result" id="output" title="Нажмите, чтобы скопировать вручную">Перевод появится здесь...</div>
+<div class="status" id="status">Ожидание ввода...</div>
+
+<script>
+  let timer;
+  const input = document.getElementById('input');
+  const output = document.getElementById('output');
+  const status = document.getElementById('status');
+
+  // Функция копирования в буфер (работает даже с локального файла)
+  function copyText(text) {
+    const temp = document.createElement('textarea');
+    temp.value = text;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand('copy');
+    document.body.removeChild(temp);
+  }
+
+  output.addEventListener('click', () => {
+    if (output.innerText !== 'Перевод появится здесь...') {
+      copyText(output.innerText);
+      status.innerText = 'Скопировано вручную! Нажмите Ctrl+V в Discord';
+    }
+  });
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const text = input.value.trim();
+    if (!text) {
+      output.innerText = 'Перевод появится здесь...';
+      status.innerText = 'Ожидание ввода...';
+      return;
+    }
+    status.innerText = 'Перевожу...';
+    
+    timer = setTimeout(async () => {
+      try {
+        // Используем надежный открытый API MyMemory (поддерживает локальные файлы)
+        const url = `https://translated.net{encodeURIComponent(text)}&langpair=ru|uk`;
+        const res = await fetch(url);
+        const data = await res.json();
+        
+        if (data.responseData && data.responseData.translatedText) {
+          const translated = data.responseData.translatedText;
+          output.innerText = translated;
+          copyText(translated);
+          status.innerText = 'Скопировано в буфер! Нажмите Ctrl+V в Discord';
+        } else {
+          throw new Error('Пустой ответ');
+        }
+      } catch (e) {
+        status.innerText = 'Ошибка сети или лимит запросов. Попробуйте снова.';
+      }
+    }, 500);
+  });
+</script>
+
+</body>
+</html>
